@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- viewport-fit=cover so env(safe-area-inset-*) actually reports the notch
+         and home-indicator insets. maximum-scale is deliberately NOT pinned:
+         disabling zoom breaks accessibility, and 16px inputs already stop Safari
+         auto-zooming on focus. -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1117" />
+    <!-- Personal tool. Keep it out of indexes; robots.txt does the rest. -->
+    <meta name="robots" content="noindex, nofollow, noarchive" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Pitched</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <!-- No service worker registered in v0, on purpose. A caching worker plus
+         daily rebuilds means stale-app ghosts, and chasing one of those from a
+         phone with no console costs a day. It goes in once the app stops
+         changing hourly. -->
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
