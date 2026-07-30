@@ -7,13 +7,19 @@
  * state would re-render the tree sixty times a second and fight the animation
  * loop for the main thread — which is the real reason people reach for "no
  * framework" here. The framework is fine; per-frame setState is not.
+ *
+ * Practice modes need every frame with its own dt in order to score an attempt
+ * honestly, so they install a callback in `sampleSinkRef` rather than trying to
+ * observe React state.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { startMic, createWakeLock, MicError, type MicDiagnostics, type MicSession } from '../audio/mic'
 import { correctOctave, Ema, MedianFilter, NoteLatch } from '../audio/smoothing'
 import { describeMidi, freqToMidi, type NoteReadout } from '../audio/notes'
+import { createTonePlayer, type TonePlayer } from '../audio/tone'
 import { logError, logInfo } from '../debug/log'
+import { loadSettings, saveSettings, type StoredSettings } from '../storage/store'
 
 /** How long the scrolling trace remembers, in seconds. */
 export const TRACE_SECONDS = 6
@@ -21,18 +27,17 @@ export const TRACE_SECONDS = 6
 const DISPLAY_TIME_CONSTANT = 0.18
 /** A held pitch older than this is no longer a valid octave reference. */
 const REFERENCE_TIMEOUT_MS = 300
+/** How long the noise-floor measurement listens for. */
+const CALIBRATION_SECONDS = 2
 
 export interface TracePoint {
   at: number
-  /** Raw per-frame estimate. */
   rawMidi: number | null
-  /** Smoothed value the singer is actually shown. */
   smoothMidi: number | null
   clarity: number
 }
 
 export interface EngineFrame {
-  /** Smoothed fractional MIDI, or null when unvoiced. */
   midi: number | null
   rawMidi: number | null
   readout: NoteReadout | null
@@ -40,7 +45,6 @@ export interface EngineFrame {
   rms: number
   rmsDb: number
   fps: number
-  /** True when the octave-continuity correction changed this frame's answer. */
   octaveCorrected: boolean
   thresholdMet: boolean
 }
@@ -57,32 +61,26 @@ const IDLE_FRAME: EngineFrame = {
   thresholdMet: false,
 }
 
-export interface EngineSettings {
-  rmsGate: number
-  clarityGate: number
-  octaveCorrection: boolean
-  smoothing: boolean
-}
-
-export const DEFAULT_SETTINGS: EngineSettings = {
-  rmsGate: 0.003,
-  clarityGate: 0.6,
-  octaveCorrection: true,
-  smoothing: true,
-}
-
+export type EngineSettings = StoredSettings
 export type EngineStatus = 'idle' | 'starting' | 'running' | 'error'
+
+/** Called once per frame while running. Installed by practice modes. */
+export type SampleSink = (frame: EngineFrame, dtSeconds: number) => void
 
 export function usePitchEngine() {
   const [status, setStatus] = useState<EngineStatus>('idle')
   const [error, setError] = useState<{ message: string; hint: string } | null>(null)
   const [diagnostics, setDiagnostics] = useState<MicDiagnostics | null>(null)
-  const [settings, setSettings] = useState<EngineSettings>(DEFAULT_SETTINGS)
+  // Settings are loaded from storage up front: gates tuned to a particular room
+  // and phone are worth keeping, and re-tuning them every session is friction
+  // that stops people practising.
+  const [settings, setSettings] = useState<EngineSettings>(() => loadSettings())
+  const [calibrating, setCalibrating] = useState(false)
+  const [tonePlayer, setTonePlayer] = useState<TonePlayer | null>(null)
 
-  /** Read by the canvas every frame; never triggers a re-render. */
   const frameRef = useRef<EngineFrame>(IDLE_FRAME)
   const traceRef = useRef<TracePoint[]>([])
-  /** Throttled mirror of frameRef for text readouts. */
+  const sampleSinkRef = useRef<SampleSink | null>(null)
   const [displayFrame, setDisplayFrame] = useState<EngineFrame>(IDLE_FRAME)
 
   const settingsRef = useRef(settings)
@@ -91,12 +89,22 @@ export function usePitchEngine() {
   const sessionRef = useRef<MicSession | null>(null)
   const rafRef = useRef<number | null>(null)
   const wakeLockRef = useRef<ReturnType<typeof createWakeLock> | null>(null)
+  const tonePlayerRef = useRef<TonePlayer | null>(null)
+
+  useEffect(() => {
+    saveSettings(settings)
+  }, [settings])
+
+  useEffect(() => {
+    tonePlayerRef.current?.setVolume(settings.toneVolume)
+  }, [settings.toneVolume])
 
   const stop = useCallback(async () => {
     if (rafRef.current !== null) {
       cancelAnimationFrame(rafRef.current)
       rafRef.current = null
     }
+    tonePlayerRef.current?.stop()
     await wakeLockRef.current?.disable()
     wakeLockRef.current = null
     const session = sessionRef.current
@@ -138,6 +146,12 @@ export function usePitchEngine() {
         `range ${session.diagnostics.minF0.toFixed(1)}-${session.diagnostics.maxF0.toFixed(0)} Hz`,
     )
     logInfo('Applied constraints:', session.diagnostics.appliedConstraints)
+
+    if (!tonePlayerRef.current) {
+      const player = createTonePlayer(session.context, settingsRef.current.toneVolume)
+      tonePlayerRef.current = player
+      setTonePlayer(player)
+    }
 
     const wakeLock = createWakeLock()
     wakeLockRef.current = wakeLock
@@ -182,7 +196,6 @@ export function usePitchEngine() {
         midi = current.smoothing ? ema.push(medianed, dt) : candidate
         reference = { midi: medianed, at: now }
       } else {
-        // Let the filters decay rather than snapping to the next voiced frame.
         median.reset()
         ema.reset()
         if (reference && now - reference.at > REFERENCE_TIMEOUT_MS) reference = null
@@ -204,13 +217,15 @@ export function usePitchEngine() {
       }
       frameRef.current = frame
 
+      // Practice modes score from here, because they need every frame and its
+      // exact dt, not a throttled sample.
+      sampleSinkRef.current?.(frame, dt)
+
       const trace = traceRef.current
       trace.push({ at: now, rawMidi, smoothMidi: midi, clarity: result.clarity })
       const cutoff = now - TRACE_SECONDS * 1000
       while (trace.length > 0 && trace[0].at < cutoff) trace.shift()
 
-      // Text readouts refresh at ~15 Hz. Faster than this is unreadable anyway,
-      // and it keeps React out of the animation loop's way.
       if (now - lastPublishAt > 66) {
         lastPublishAt = now
         setDisplayFrame(frame)
@@ -219,6 +234,51 @@ export function usePitchEngine() {
 
     setStatus('running')
     rafRef.current = requestAnimationFrame(tick)
+  }, [])
+
+  /**
+   * Measure the room's noise floor and set the level gate just above it.
+   *
+   * This exists because hand-tuning the gate on a slider is exactly the kind of
+   * setup friction that stops someone practising. Requires the mic to be running
+   * and the user to be quiet.
+   *
+   * @returns the gate that was applied, or null if it could not measure.
+   */
+  const calibrateNoiseFloor = useCallback(async (): Promise<number | null> => {
+    const session = sessionRef.current
+    if (!session) return null
+    setCalibrating(true)
+
+    const samples: number[] = []
+    const finished = await new Promise<boolean>((resolve) => {
+      const startedAt = performance.now()
+      const collect = () => {
+        const frame = frameRef.current
+        samples.push(frame.rms)
+        if (performance.now() - startedAt >= CALIBRATION_SECONDS * 1000) {
+          resolve(true)
+          return
+        }
+        requestAnimationFrame(collect)
+      }
+      requestAnimationFrame(collect)
+    })
+
+    setCalibrating(false)
+    if (!finished || samples.length < 10) return null
+
+    // Use a high percentile rather than the peak: one door slam should not set
+    // the gate for the whole session.
+    const sorted = samples.slice().sort((a, b) => a - b)
+    const p95 = sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95))]
+    // 2.5x headroom above the floor, clamped to a range where quiet humming still
+    // registers but hiss does not.
+    const gate = Math.min(0.05, Math.max(0.0015, p95 * 2.5))
+
+    logInfo(`Noise floor p95 ${p95.toFixed(5)} → level gate ${gate.toFixed(4)}`)
+    setSettings((previous) => ({ ...previous, rmsGate: gate }))
+    return gate
   }, [])
 
   useEffect(() => {
@@ -235,12 +295,19 @@ export function usePitchEngine() {
     diagnostics,
     settings,
     setSettings,
+    calibrating,
+    calibrateNoiseFloor,
+    tonePlayer,
     /** Throttled, for text. */
     frame: displayFrame,
     /** Full-rate, for canvas. Do not read during render. */
     frameRef,
     traceRef,
+    /** Install a per-frame callback for scoring. */
+    sampleSinkRef,
     start,
     stop,
   }
 }
+
+export type PitchEngine = ReturnType<typeof usePitchEngine>

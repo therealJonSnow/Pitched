@@ -488,3 +488,405 @@ code {
 .case__why p {
   margin: 0 0 6px;
 }
+
+/* --- practice, calibration, ear test, progress -------------------------- */
+
+.practice,
+.calibrate,
+.ear,
+.progress {
+  text-align: left;
+}
+
+.practice h2,
+.calibrate h2,
+.ear h2 {
+  margin: 0 0 10px;
+  font-size: 20px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+}
+
+.practice p,
+.calibrate p,
+.ear p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.bullets {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.bullets li {
+  margin-bottom: 6px;
+}
+
+.bullets strong {
+  color: var(--text);
+}
+
+.secondary {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 10px;
+  font-size: 15px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.secondary:disabled {
+  opacity: 0.4;
+}
+
+.secondary.danger {
+  color: var(--bad);
+  border-color: rgba(240, 115, 106, 0.4);
+}
+
+.trialHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+
+.target {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 18px;
+}
+
+.target__label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.target__note {
+  font-size: 72px;
+  font-weight: 300;
+  line-height: 1.05;
+}
+
+.cue {
+  text-align: center;
+  font-size: 17px;
+  color: var(--muted);
+}
+
+.cue--go {
+  color: var(--good);
+  font-weight: 600;
+}
+
+.hearing {
+  text-align: center;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--line);
+  min-height: 20px;
+}
+
+.hearing--on {
+  color: var(--accent);
+}
+
+/* --- capture progress bar (shared) ------------------------------------- */
+
+.capture {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.capture__note {
+  font-size: 56px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.capture__bar {
+  width: 100%;
+  height: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 10px 0;
+}
+
+.capture__fill {
+  height: 100%;
+  background: var(--good);
+  transition: width 80ms linear;
+}
+
+.rangeResult {
+  text-align: center;
+  font-size: 34px;
+  font-weight: 300;
+  margin: 8px 0 14px;
+}
+
+/* --- verdict / stats --------------------------------------------------- */
+
+.verdict {
+  padding: 14px;
+  margin: 16px 0;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.verdict strong {
+  display: block;
+  font-size: 17px;
+  margin-bottom: 6px;
+}
+
+.verdict p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.verdict--held {
+  border-color: rgba(87, 217, 150, 0.45);
+}
+
+.verdict--held strong {
+  color: var(--good);
+}
+
+.verdict--landed {
+  border-color: rgba(227, 179, 65, 0.45);
+}
+
+.verdict--landed strong {
+  color: #e3b341;
+}
+
+.verdict--miss strong {
+  color: var(--bad);
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.stat__value {
+  font-size: 24px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat__label {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+}
+
+.stat__hint {
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--line);
+}
+
+.insight {
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  background: rgba(88, 166, 255, 0.08);
+  border-left: 2px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+}
+
+.insight strong {
+  color: var(--text);
+}
+
+.promote {
+  padding: 14px;
+  margin-bottom: 14px;
+  border: 1px solid rgba(87, 217, 150, 0.4);
+  border-radius: 12px;
+}
+
+.promote p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* --- ear test --------------------------------------------------------- */
+
+.earPrompt {
+  min-height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 8px 0;
+}
+
+.choice {
+  min-height: 76px;
+  font-size: 17px;
+  font-family: inherit;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.choice:disabled {
+  opacity: 0.35;
+}
+
+.feedback {
+  text-align: center;
+  font-size: 12px;
+  margin: 0 0 8px;
+}
+
+.feedback--good {
+  color: var(--good);
+}
+
+.feedback--bad {
+  color: var(--muted);
+}
+
+/* --- progress --------------------------------------------------------- */
+
+.metric {
+  padding: 14px;
+  margin-bottom: 12px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.metric__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: 8px;
+}
+
+.metric__label {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.metric__value {
+  font-size: 22px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.spark {
+  display: block;
+  width: 100%;
+  height: 30px;
+}
+
+.metric__hint,
+.metric__delta {
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.metric__delta {
+  color: var(--text);
+}
+
+.sessionList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sessionList li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* --- tolerance chips -------------------------------------------------- */
+
+.chips {
+  display: flex;
+  gap: 6px;
+  margin: 4px 0;
+}
+
+.chip {
+  flex: 1;
+  min-height: 40px;
+  font-size: 13px;
+  font-family: inherit;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.chip--on {
+  color: var(--text);
+  border-color: var(--accent);
+  background: #1c2532;
+}
+
+/* Five tabs need to fit a 390px screen. */
+.tabs button {
+  padding: 10px 2px;
+  font-size: 12px;
+}

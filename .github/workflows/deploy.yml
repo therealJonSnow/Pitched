@@ -11,9 +11,13 @@ name: Deploy to GitHub Pages
 # If the repo is private and the plan does not include Pages for private repos,
 # use Cloudflare Pages instead — see the README.
 
+# main only. The github-pages environment restricts deployments to the default
+# branch, so triggering this on a feature branch just builds and then fails at
+# the environment gate — a recurring red cross for no reason. CI still runs on
+# every branch; that is the check that matters before merging.
 on:
   push:
-    branches: [main, claude/pitch-detection-plan-review-nux7mi]
+    branches: [main]
   workflow_dispatch:
 
 permissions:

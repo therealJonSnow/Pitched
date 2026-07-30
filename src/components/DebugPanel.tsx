@@ -6,9 +6,13 @@
  * actually granted, live level and clarity, the raw vs smoothed estimate, and any
  * exception that got thrown.
  *
- * The gates are adjustable here rather than hard-coded because their right values
- * depend on the room and the phone, and discovering that with a slider takes
- * seconds where a rebuild-and-redeploy cycle takes minutes.
+ * The gates are adjustable here because their right values depend on the room and
+ * the phone — and since hand-tuning them turned out to be the first real friction
+ * in practice, there is now a one-tap room calibration that measures the noise
+ * floor and sets the level gate from it. Everything here persists.
+ *
+ * The synthetic self-test lives here too. Both are diagnostics, and grouping them
+ * keeps the tab bar down to something usable on a phone.
  */
 
 import { useEffect, useState } from 'react'
@@ -16,12 +20,20 @@ import type { MicDiagnostics } from '../audio/mic'
 import type { EngineFrame, EngineSettings } from '../hooks/usePitchEngine'
 import { clearEntries, subscribe, type LogEntry } from '../debug/log'
 import { describeMidi } from '../audio/notes'
+import { SelfTestView } from './SelfTestView'
+import { DEFAULT_STORED_SETTINGS, resetAll, type Profile } from '../storage/store'
+import { describeRange, DEFAULT_TOLERANCE_CENTS, TOLERANCE_LADDER } from '../practice/session'
 
 interface Props {
   frame: EngineFrame
   diagnostics: MicDiagnostics | null
   settings: EngineSettings
   onSettingsChange: (settings: EngineSettings) => void
+  onCalibrateNoiseFloor: () => Promise<number | null>
+  calibrating: boolean
+  running: boolean
+  profile: Profile
+  onProfileChange: (profile: Profile) => void
 }
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
@@ -54,8 +66,21 @@ function ConstraintCheck({ applied }: { applied: Record<string, unknown> }) {
   )
 }
 
-export function DebugPanel({ frame, diagnostics, settings, onSettingsChange }: Props) {
+export function DebugPanel({
+  frame,
+  diagnostics,
+  settings,
+  onSettingsChange,
+  onCalibrateNoiseFloor,
+  calibrating,
+  running,
+  profile,
+  onProfileChange,
+}: Props) {
   const [entries, setEntries] = useState<LogEntry[]>([])
+  const [showSelfTest, setShowSelfTest] = useState(false)
+  const [calibrationResult, setCalibrationResult] = useState<string | null>(null)
+
   useEffect(() => subscribe(setEntries), [])
 
   const anyDspOn =
@@ -63,6 +88,16 @@ export function DebugPanel({ frame, diagnostics, settings, onSettingsChange }: P
     (['echoCancellation', 'noiseSuppression', 'autoGainControl'] as const).some(
       (key) => diagnostics.appliedConstraints[key] === true,
     )
+
+  const calibrate = async () => {
+    setCalibrationResult(null)
+    const gate = await onCalibrateNoiseFloor()
+    setCalibrationResult(
+      gate === null
+        ? 'Could not measure — the microphone needs to be running.'
+        : `Level gate set to ${gate.toFixed(4)} from your room's noise floor.`,
+    )
+  }
 
   return (
     <div className="debug">
@@ -73,6 +108,19 @@ export function DebugPanel({ frame, diagnostics, settings, onSettingsChange }: P
           limitation.
         </p>
       )}
+
+      <section>
+        <h2>Calibrate to your room</h2>
+        <p className="muted small">
+          Stay quiet for two seconds. This measures the background noise and sets the level gate just above it,
+          which is quicker and more reliable than guessing with the slider.
+        </p>
+        <button className="secondary" disabled={!running || calibrating} onClick={() => void calibrate()}>
+          {calibrating ? 'Listening — stay quiet…' : 'Measure noise floor'}
+        </button>
+        {!running && <p className="muted small">Start listening first.</p>}
+        {calibrationResult && <p className="muted small">{calibrationResult}</p>}
+      </section>
 
       <section>
         <h2>Live</h2>
@@ -124,6 +172,21 @@ export function DebugPanel({ frame, diagnostics, settings, onSettingsChange }: P
           <small>Raise it to reject breath and consonants. Lower it if sustained notes keep dropping out.</small>
         </label>
 
+        <label className="slider">
+          <span>
+            reference tone volume <code>{Math.round(settings.toneVolume * 100)}%</code>
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.toneVolume}
+            onChange={(e) => onSettingsChange({ ...settings, toneVolume: Number(e.target.value) })}
+          />
+          <small>Loud enough to hear clearly, quiet enough that you can still hear your own voice.</small>
+        </label>
+
         <label className="toggle">
           <input
             type="checkbox"
@@ -140,6 +203,59 @@ export function DebugPanel({ frame, diagnostics, settings, onSettingsChange }: P
             onChange={(e) => onSettingsChange({ ...settings, smoothing: e.target.checked })}
           />
           <span>display smoothing</span>
+        </label>
+
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={settings.blindMode}
+            onChange={(e) => onSettingsChange({ ...settings, blindMode: e.target.checked })}
+          />
+          <span>practice blind (score after, not during)</span>
+        </label>
+        <p className="muted small">
+          Blind is the default on purpose: a live readout during the attempt trains you to chase the needle
+          rather than to hear the note. Turn it off only when watching the trace is the actual goal.
+        </p>
+
+        <button
+          className="secondary"
+          onClick={() => onSettingsChange({ ...DEFAULT_STORED_SETTINGS })}
+        >
+          Reset settings to defaults
+        </button>
+      </section>
+
+      <section>
+        <h2>Profile</h2>
+        <Row label="range" value={profile.range ? describeRange(profile.range) : 'not measured'} />
+        <Row
+          label="range measured"
+          value={profile.range ? new Date(profile.range.measuredAt).toLocaleDateString() : '—'}
+        />
+        <Row
+          label="ear threshold"
+          value={profile.discriminationCents === null ? 'not tested' : `${Math.round(profile.discriminationCents)}c`}
+        />
+        <label className="slider">
+          <span>
+            practice tolerance <code>±{profile.toleranceCents}c</code>
+          </span>
+          <div className="chips">
+            {TOLERANCE_LADDER.map((cents) => (
+              <button
+                key={cents}
+                className={`chip ${profile.toleranceCents === cents ? 'chip--on' : ''}`}
+                onClick={() => onProfileChange({ ...profile, toleranceCents: cents })}
+              >
+                ±{cents}c
+              </button>
+            ))}
+          </div>
+          <small>
+            Start loose and tighten as you improve. Trained singers hold within about ±10–20 cents; ±
+            {DEFAULT_TOLERANCE_CENTS} is a sensible beginning.
+          </small>
         </label>
       </section>
 
@@ -171,7 +287,10 @@ export function DebugPanel({ frame, diagnostics, settings, onSettingsChange }: P
 
       <section>
         <h2>Environment</h2>
-        <Row label="secure context" value={<span className={window.isSecureContext ? 'good' : 'bad'}>{String(window.isSecureContext)}</span>} />
+        <Row
+          label="secure context"
+          value={<span className={window.isSecureContext ? 'good' : 'bad'}>{String(window.isSecureContext)}</span>}
+        />
         <Row label="origin" value={location.origin} />
         <Row label="wake lock" value={'wakeLock' in navigator ? 'supported' : 'unsupported'} />
         <Row
@@ -179,6 +298,20 @@ export function DebugPanel({ frame, diagnostics, settings, onSettingsChange }: P
           value={window.matchMedia('(display-mode: standalone)').matches ? 'yes (home screen)' : 'no (browser tab)'}
         />
         <Row label="devicePixelRatio" value={String(window.devicePixelRatio)} />
+      </section>
+
+      <section>
+        <div className="section-head">
+          <h2>Detector self-test</h2>
+          <button className="link" onClick={() => setShowSelfTest((previous) => !previous)}>
+            {showSelfTest ? 'hide' : 'run'}
+          </button>
+        </div>
+        <p className="muted small">
+          Synthetic signals with known frequencies, no microphone involved. If these pass but live detection does
+          not, the problem is capture or permissions rather than the algorithm.
+        </p>
+        {showSelfTest && <SelfTestView sampleRate={diagnostics?.sampleRate ?? null} />}
       </section>
 
       <section>
@@ -203,6 +336,23 @@ export function DebugPanel({ frame, diagnostics, settings, onSettingsChange }: P
               ))}
           </ol>
         )}
+      </section>
+
+      <section>
+        <h2>Danger zone</h2>
+        <p className="muted small">
+          Wipes settings, your measured range, the ear-test result and all session history. Useful if a bad
+          calibration has made practice unusable and you would rather start clean.
+        </p>
+        <button
+          className="secondary danger"
+          onClick={() => {
+            resetAll()
+            location.reload()
+          }}
+        >
+          Reset everything
+        </button>
       </section>
 
       <p className="muted small">

@@ -3,15 +3,15 @@
 A personal pitch-training tool. Microphone in, real-time pitch out. No song audio,
 no lyrics, no third-party material.
 
-**v0 scope: prove the chain works on a real phone.** Free pitch monitoring only —
-no targets, no reference tones, no scoring. Those come in v1, and there is a
-reason for the order (see [Roadmap](#roadmap)).
+Five screens: **Practice** (match-a-note against reference tones, scored),
+**Ear** (pitch-discrimination test), **Tuner** (free pitch monitoring),
+**Progress** (session history), **Debug** (diagnostics and calibration).
 
 ## Quick start
 
 ```bash
 npm install
-npm test          # detector unit tests — 52 cases, no browser needed
+npm test          # 114 unit tests (detector + practice logic), no browser needed
 npm run build     # typecheck + production build
 npm run dev       # local dev server
 ```
@@ -90,14 +90,17 @@ There is no reachable JavaScript console in iOS Safari without a Mac and a cable
 Three things exist to work around that, and they are the difference between
 debugging and guessing:
 
-- **Self-test tab** — runs the same known-answer suite CI runs, in-app, against
-  the device's real sample rate, using synthetic signals. If these pass but live
-  detection does not, the problem is capture or permissions, not the algorithm.
+- **Detector self-test** (in the Debug tab) — runs the same known-answer suite CI
+  runs, in-app, against the device's real sample rate, using synthetic signals. If
+  these pass but live detection does not, the problem is capture or permissions,
+  not the algorithm.
 - **Debug tab** — live level, clarity, raw vs smoothed estimate, fps, the audio
   chain's actual configuration, and **what constraints the browser really
   applied** (Safari does not always honour the request). Plus adjustable gates,
   because the right thresholds depend on the room, and a slider answers that in
-  seconds where a redeploy takes minutes.
+  seconds where a redeploy takes minutes — plus a one-tap noise-floor measurement
+  that sets the level gate for you, and a reset for when a bad calibration has
+  made practice unusable.
 - **In-app log** — captures `window.onerror` and unhandled rejections, so an
   exception on the phone is visible instead of just making the app stop.
 
@@ -136,6 +139,12 @@ mic ─▶ getUserMedia ─▶ AnalyserNode ─▶ decimate ─▶ YIN ─▶ sm
 | `src/audio/testSignals.ts` | Synthetic voice-like signals. |
 | `src/audio/selfTest.ts` | The known-answer case table, shared by CI and the phone. |
 | `src/audio/mic.ts` | Capture plumbing and every iOS-specific workaround. |
+| `src/audio/tone.ts` | Reference tones from OscillatorNode. No audio files. |
+| `src/audio/context.ts` | The single shared AudioContext. |
+| `src/practice/scoring.ts` | Attempt scoring: time-to-lock, settled error, steadiness, bias. |
+| `src/practice/session.ts` | Target generation from the singer's own range. |
+| `src/practice/discrimination.ts` | Adaptive staircase for the ear test. |
+| `src/storage/store.ts` | localStorage: settings, profile, session history. |
 | `src/hooks/usePitchEngine.ts` | The render loop. |
 
 ### Decisions worth knowing about
@@ -147,6 +156,23 @@ level reading, and echo cancellation will try to subtract a reference drone from
 the input — then subtract your voice too, once you sing near it. The app would
 get quietly *worse* the closer you got to correct. The debug panel reports what
 was actually granted, because the request is not always honoured.
+
+**Practice is sequential: the tone plays, stops, then you sing.** Partly
+pedagogy — hearing a target, holding it in your head and producing it from memory
+is the skill that transfers away from the screen. Partly physics: echo
+cancellation is off, so anything from the speaker goes back into the mic. A drone
+sounding *during* the attempt would be detected as if it were the singer, and the
+app would report a flawless match from someone sitting in silence.
+
+**Practice is blind by default.** A live cents readout during the attempt trains
+you to chase a needle, which works right up until the needle is not there. Sing
+first, then look. Switchable in Debug.
+
+**Scoring reports four numbers, not one.** Most untrained singers land on a wrong
+pitch and then correct toward the target, so time-to-lock and settled error are
+separate abilities with separate fixes — averaging them into one "accuracy" score
+tells you nothing about either. Steadiness and flat/sharp bias are tracked
+separately for the same reason.
 
 **Audio is decimated before analysis.** YIN is O(lags × window); at 48 kHz that
 is ~2.5M multiply-adds per frame, 60×/second. The voice has no f0 above ~1.1 kHz,
@@ -180,6 +206,7 @@ goes in once the app stops changing hourly.
   the frame runs, and rAF stalls when backgrounded. Fine for sustained notes;
   `yin.ts` is deliberately pure so it can move to an AudioWorklet when the
   scoring modes need deterministic timing.
+- Practice cannot use a simultaneous drone; see the sequential note above.
 - Accuracy is better than raw lag quantisation suggests. Worst measured error
   across E2–C5, at both 44.1 and 48 kHz, on sine / hum / open-vowel timbres, is
   **under 1 cent** — parabolic interpolation of the difference curve recovers far
@@ -189,43 +216,48 @@ goes in once the app stops changing hourly.
 
 ## Roadmap
 
-v0 is deliberately thin. The ordering below is pedagogical, not technical.
+**Shipped**
 
-**v1**
+- **Ear test** — adaptive 2AFC staircase ("was the second note higher or
+  lower?"), converging on your discrimination threshold in cents. This is the
+  diagnostic the original plan skipped, and it is the most useful hour in the
+  project: "tone deaf" is a label, not a finding. If you can hear 25–50 cents,
+  perception is fine and the work is all production — the faster problem. Uses
+  2AFC rather than same/different because same/different is contaminated by how
+  willing someone is to say "different".
+- **Range calibration** — measures your lowest and highest *comfortable* notes,
+  and every target afterwards comes from the middle 60% of it. Asking for notes
+  outside someone's range and scoring them as failures is not measuring pitch
+  accuracy, it is issuing impossible requests.
+- **Match-a-note practice** — 8 targets per session, sequential and blind (see
+  above), with per-attempt feedback that names what actually went wrong.
+- **Scoring** — time-to-lock, settled error, steadiness, and flat/sharp bias,
+  with a tolerance ladder (±50 → ±30 → ±20 → ±10) that only tightens when you
+  have earned it and agree to it.
+- **Persistence** — gates, profile, ear-test result and session history, all in
+  localStorage. Plus a one-tap room calibration that measures the noise floor and
+  sets the level gate from it, because hand-tuning that slider was the first real
+  friction in daily use.
+- **Progress** — the four metrics over time as sparklines, with the direction of
+  improvement stated so "lower is better" never has to be guessed.
 
-- **Discrimination test.** Two tones, same or different, adaptively narrowing
-  from 200 cents. This should arguably have been first: "tone deaf" is a label,
-  not a diagnosis, and genuine congenital amusia is only ~2–4% of people. If you
-  can reliably hear 25–50 cents, perception is fine and this is purely untrained
-  ear-to-voice motor mapping, which trains up fast. If you cannot hear 100+
-  cents, train that first or the singing exercises will just be frustrating. One
-  hour of work that could redirect the whole build.
-- **Range calibration.** Walk down to the lowest comfortable note and up to the
-  highest, store it, and generate every target inside the middle ~60%. Being
-  asked to hit notes you physically cannot produce, and scored as failing, is the
-  fastest way to stop using this.
+**Next**
+
 - **Glide to target**, before hold-a-target. Sliding into a pitch is much easier
-  than attacking it cold, and it is the natural bridge into drone matching.
-- **Drone matching, sing-blind-then-reveal by default.** Hear target → sing →
-  hold → *then* see the score. Visual feedback builds the loop fast and then
-  becomes a crutch; if the readout is always visible you get very good at a task
-  that does not exist away from the screen.
-- **Scoring that measures the right things**: time-in-tolerance over a sustained
-  window (steadiness, which is the actual complaint), tolerance tightening ±50 →
-  ±30 → ±20 → ±10, and **time-to-lock reported separately from settled error** —
-  most people land wrong then correct, and one number hides both. Plus direction
-  bias: consistently flat or consistently sharp is directly actionable.
-- **Persistence.** Per-session mean absolute error, time-to-lock, % in tolerance,
-  range extremes. Without this you cannot tell whether you are improving, and
-  visible improvement is the only thing that sustains daily practice for the
-  months this takes.
-
-**v2** — sirens with passaggio awareness (roughly E4–G4 for a male voice: it will
-flip there, and that is a feature to cross slowly on a hum, not a failure to
-score red); interval matching; record-and-play-back your own attempt against the
-target (cheap to build, and it does more for perception than any live meter);
-short call-and-response melodic patterns, since real singing is pitch in
-sequence; then the PWA manifest and service worker.
+  than attacking it cold, and it is the natural bridge into note matching. Should
+  arguably come before what is already built.
+- **Sirens** with passaggio awareness. Roughly E4–G4 for a male voice: it will
+  flip there, and that is a region to cross slowly on a hum, not a failure to
+  score red. The app already knows where it is and says so; it does not yet drill
+  it.
+- **Record and play back** your own attempt against the target. Cheap to build,
+  and it does more for perception than any live meter.
+- **Sustained drone matching** — the technique from the original brief. Needs a
+  measured speaker-leak floor first (see the sequential note above), or
+  headphones and an honest warning.
+- **Interval matching**, then short call-and-response patterns, since real
+  singing is pitch in sequence rather than isolated notes.
+- **PWA manifest and service worker**, once the app stops changing daily.
 
 **Not planned:** streak mechanics. 10–15 minutes daily beats 45 minutes twice a
 week — motor learning consolidates with sleep — and nothing here should push you

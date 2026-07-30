@@ -9,7 +9,7 @@
 
 import { useMemo, useState } from 'react'
 import { runSelfTest, type SelfTestResult } from '../audio/selfTest'
-import { DEFAULT_SETTINGS } from '../hooks/usePitchEngine'
+import { DEFAULT_STORED_SETTINGS } from '../storage/store'
 import { logInfo } from '../debug/log'
 
 const GROUP_LABELS: Record<SelfTestResult['testCase']['group'], string> = {
@@ -31,8 +31,8 @@ export function SelfTestView({ sampleRate }: Props) {
   const results = useMemo(() => {
     const output = runSelfTest({
       sampleRate: rate,
-      rmsGate: DEFAULT_SETTINGS.rmsGate,
-      clarityGate: DEFAULT_SETTINGS.clarityGate,
+      rmsGate: DEFAULT_STORED_SETTINGS.rmsGate,
+      clarityGate: DEFAULT_STORED_SETTINGS.clarityGate,
     })
     const failed = output.filter((r) => !r.pass).length
     logInfo(`Self-test at ${rate} Hz: ${output.length - failed}/${output.length} passed`)

@@ -162,8 +162,9 @@ async function main() {
   check('app mounts', (await page.locator('.app').count()) === 1)
   check('no insecure-context warning on localhost', (await page.locator('.warning').count()) === 0)
 
-  console.log('\nSelf-test tab')
-  await page.getByRole('button', { name: 'Self-test' }).click()
+  console.log('\nSelf-test (now inside Debug)')
+  await page.getByRole('button', { name: 'Debug', exact: true }).click()
+  await page.getByRole('button', { name: 'run' }).click()
   await page.waitForSelector('.summary')
   const summary = (await page.locator('.summary strong').innerText()).trim()
   const failedCases = await page.locator('.case--fail').count()
@@ -171,7 +172,7 @@ async function main() {
   console.log(`    ${summary}`)
 
   console.log('\nLive capture')
-  await page.getByRole('button', { name: 'Tuner' }).click()
+  await page.getByRole('button', { name: 'Tuner', exact: true }).click()
   await page.getByRole('button', { name: 'Start listening' }).click()
 
   // Give the analyser time to fill and the smoothing time to settle.
@@ -198,7 +199,7 @@ async function main() {
   check('within 25 cents of the target', cents !== null && Math.abs(cents) <= 25, `readout "${centsText}"`)
 
   console.log('\nDiagnostics reported by the app')
-  await page.getByRole('button', { name: 'Debug' }).click()
+  await page.getByRole('button', { name: 'Debug', exact: true }).click()
   await page.waitForSelector('.kv')
   const rows = await page.locator('.kv').evaluateAll((nodes) =>
     nodes.map((n) => [
@@ -228,7 +229,105 @@ async function main() {
   const fps = Number(lookup.get('fps') ?? 0)
   check('render loop running at a usable rate', fps > 20, `${fps} fps`)
 
-  await page.getByRole('button', { name: 'Tuner' }).click()
+
+  // --- v1 flows -------------------------------------------------------------
+  // The tone player returns promises driven by OscillatorNode.onended. If that
+  // ever fails to fire, practice and the ear test hang forever with no error —
+  // the exact failure mode that is impossible to diagnose from a phone.
+
+  console.log('\nPersistence')
+  await page.getByRole('button', { name: 'Debug', exact: true }).click()
+  await page.waitForSelector('.slider')
+  // Move the clarity gate, reload, and check it survived.
+  const clarityGate = page.locator('.slider input[type=range]').nth(1)
+  await clarityGate.fill('0.42')
+  await page.waitForTimeout(300)
+  const storedBefore = await page.evaluate(() => localStorage.getItem('pitched.v1.settings'))
+  check('settings written to localStorage', storedBefore !== null && storedBefore.includes('0.42'), String(storedBefore))
+
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'Debug', exact: true }).click()
+  await page.waitForSelector('.slider')
+  const restored = await page.evaluate(() => {
+    const inputs = Array.from(document.querySelectorAll('.slider input[type=range]'))
+    return inputs[1].value
+  })
+  check('tweaked gate survives a reload', Math.abs(Number(restored) - 0.42) < 0.02, `restored ${restored}`)
+
+  console.log('\nEar test (no microphone involved)')
+  await page.getByRole('button', { name: 'Ear', exact: true }).click()
+  await page.getByRole('button', { name: 'Start test' }).click()
+  // Two tones plus a gap is ~1.65s; if onended never fires this never appears.
+  await page.waitForSelector('button:has-text("Higher"):not([disabled])', { timeout: 20000 })
+  check('ear test plays a pair and enables the answer buttons', true)
+  await page.getByRole('button', { name: /Higher/ }).click()
+  await page.waitForSelector('button:has-text("Higher"):not([disabled])', { timeout: 20000 })
+  const pairText = (await page.locator('.trialHead').innerText()).trim()
+  check('ear test advances to the next pair', /pair\s*2/i.test(pairText), `header said "${pairText.replace(/\n/g, ' ')}"`)
+
+  console.log('\nPractice: range calibration gate')
+  await page.getByRole('button', { name: 'Practice', exact: true }).click()
+  const calibrateVisible = await page.locator('.calibrate').count()
+  check('practice asks for range calibration before any targets', calibrateVisible === 1)
+
+  // Seed a plausible range so the practice flow itself can be exercised without
+  // a microphone that can sing on demand.
+  await page.evaluate(() => {
+    localStorage.setItem(
+      'pitched.v1.profile',
+      JSON.stringify({
+        range: { lowMidi: 41, highMidi: 57, measuredAt: Date.now() },
+        toleranceCents: 50,
+        discriminationCents: null,
+        discriminationTakenAt: null,
+      }),
+    )
+  })
+  await page.reload({ waitUntil: 'networkidle' })
+  await page.getByRole('button', { name: 'Practice', exact: true }).click()
+  await page.waitForSelector('.practice')
+  check('practice offers a session once a range exists', (await page.locator('.practice').count()) === 1)
+
+  console.log('\nPractice: full session')
+  await page.getByRole('button', { name: 'Start session' }).click()
+  let trialsSeen = 0
+  for (let i = 0; i < 12; i++) {
+    const next = page.locator('button:has-text("Next note"), button:has-text("See results")')
+    try {
+      await next.first().waitFor({ timeout: 25000 })
+    } catch {
+      break
+    }
+    trialsSeen += 1
+    const label = await next.first().innerText()
+    await next.first().click()
+    if (label.includes('See results')) break
+  }
+  check('every trial completed listen -> sing -> reveal', trialsSeen === 8, `${trialsSeen} trials reached reveal`)
+
+  await page.waitForSelector('.stats', { timeout: 20000 })
+  const statValues = await page.locator('.stat__value').allInnerTexts()
+  check('session summary shows all four metrics', statValues.length === 4, statValues.join(' | '))
+  console.log(`    metrics: ${statValues.join(' | ')}`)
+
+  const savedHistory = await page.evaluate(() => localStorage.getItem('pitched.v1.history'))
+  check(
+    'session saved to history',
+    savedHistory !== null && JSON.parse(savedHistory).length >= 1,
+    String(savedHistory).slice(0, 120),
+  )
+
+  console.log('\nProgress tab')
+  await page.getByRole('button', { name: 'Progress', exact: true }).click()
+  await page.waitForSelector('.progress')
+  const metricCount = await page.locator('.metric').count()
+  check('progress view renders the tracked metrics', metricCount === 4, `${metricCount} metrics`)
+
+  await page.getByRole('button', { name: 'Practice', exact: true }).click()
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: join(dir, 'practice.png') })
+
+  await page.getByRole('button', { name: 'Tuner', exact: true }).click()
   await page.waitForTimeout(600)
   await page.screenshot({ path: join(dir, 'tuner.png') })
   console.log(`\nScreenshot: ${join(dir, 'tuner.png')}`)

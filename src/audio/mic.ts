@@ -30,6 +30,7 @@
  */
 
 import { PitchDetector } from './yin'
+import { ensureAudioContext, resumeAudioContext } from './context'
 
 export const ANALYSIS_BUFFER_SIZE = 4096
 
@@ -134,9 +135,9 @@ export async function startMic(): Promise<MicSession> {
     throw new MicError(`Microphone request failed (${name})`, hint)
   }
 
-  const context = new AudioContext()
-  // Safari can hand back a suspended context even inside a gesture.
-  if (context.state === 'suspended') await context.resume()
+  // Shared with reference-tone playback — see audio/context.ts for why there is
+  // exactly one of these.
+  const context = await ensureAudioContext()
 
   const source = context.createMediaStreamSource(stream)
   const analyser = context.createAnalyser()
@@ -165,9 +166,7 @@ export async function startMic(): Promise<MicSession> {
   }
 
   const onVisibilityChange = () => {
-    if (document.visibilityState === 'visible' && context.state === 'suspended') {
-      void context.resume()
-    }
+    if (document.visibilityState === 'visible') void resumeAudioContext()
   }
   document.addEventListener('visibilitychange', onVisibilityChange)
 
@@ -186,7 +185,8 @@ export async function startMic(): Promise<MicSession> {
       for (const t of stream.getTracks()) t.stop()
       source.disconnect()
       analyser.disconnect()
-      await context.close()
+      // The context is shared and deliberately NOT closed: reference tones still
+      // need it, and a closed context cannot be reopened.
     },
   }
 }
