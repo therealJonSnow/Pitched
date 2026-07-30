@@ -63,11 +63,26 @@ always-on machine, to protect a client-side pitch meter with no accounts, no
 stored data, and no audio ever leaving the device — and it cannot satisfy the
 no-laptop requirement, because something has to run the server.
 
-What is here instead: an unguessable URL, `noindex` on the page, and a
-`Disallow: /` robots.txt. Nothing is crawlable and nothing is linked from
-anywhere. If a private network is still wanted later, `tailscale serve` (not a
-raw IP — it provisions a real Let's Encrypt cert for a `*.ts.net` name) is the
-correct way to do it and needs no code changes.
+What is here instead: `noindex` on the page and a `Disallow: /` robots.txt, so
+nothing is crawlable and nothing is linked from anywhere.
+
+Be clear about what that does and does not buy, though. On the default setup —
+public repo, GitHub Pages — the app URL is `<user>.github.io/<repo>/`, derived
+directly from the repo name, so it is **guessable, not secret**, and the source
+is visible on GitHub. That is a deliberate trade for being live in two minutes,
+and it carries no data risk: no accounts, no storage, and audio never leaves the
+device. But it is not the "not publicly discoverable" requirement from the
+original brief.
+
+If that matters later, in rough order of effort:
+
+1. **Cloudflare Pages with an unguessable project name** — the app moves to a
+   `*.pages.dev` name nobody can guess. Works with a private repo too, which
+   also hides the source. Free, ~5 minutes, no code changes.
+2. **`tailscale serve`** — genuinely private, tailnet-only, with a real Let's
+   Encrypt cert for a `*.ts.net` name. Note this is `tailscale serve`, *not* a
+   raw `100.x.x.x` address over http, which is not a secure context and will
+   never get microphone access. Needs an always-on machine.
 
 ## Testing on the phone
 
