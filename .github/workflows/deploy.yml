@@ -1,0 +1,59 @@
+name: Deploy to GitHub Pages
+
+# The whole point of this workflow: it is what makes phone-only development
+# possible. getUserMedia and service workers require a secure context, so a dev
+# server on a LAN or Tailscale IP over plain http will never get microphone
+# access. Push from the phone, Actions builds, Pages serves it over real HTTPS.
+#
+# One-time setup, all doable from a phone browser:
+#   Settings > Pages > Build and deployment > Source: GitHub Actions
+#
+# If the repo is private and the plan does not include Pages for private repos,
+# use Cloudflare Pages instead — see the README.
+
+on:
+  push:
+    branches: [main, claude/pitch-detection-plan-review-nux7mi]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Let a newer push cancel an in-flight deploy; never run two at once.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Build
+        # Project sites are served from /<repo>/, so the asset base must match
+        # or every script tag 404s.
+        run: npm run build
+        env:
+          BASE_PATH: /${{ github.event.repository.name }}/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

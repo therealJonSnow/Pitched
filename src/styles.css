@@ -1,0 +1,490 @@
+/*
+ * Mobile-first, dark, one-hand reachable. Built for an iPhone held in portrait.
+ *
+ * Notes that matter on iOS specifically:
+ *  - safe-area insets, so the footer button clears the home indicator
+ *  - 16px minimum font size on inputs, or Safari zooms the whole page on focus
+ *  - touch-action / overscroll containment, so dragging a slider does not
+ *    rubber-band the page
+ *  - dvh rather than vh, so the layout does not jump when Safari's toolbars
+ *    collapse mid-session
+ */
+
+:root {
+  --bg: #0d1117;
+  --panel: #161b22;
+  --line: #262d36;
+  --text: #e6edf3;
+  --muted: #8b949e;
+  --good: #57d996;
+  --bad: #f0736a;
+  --accent: #58a6ff;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+/* --- header ------------------------------------------------------------- */
+
+.header {
+  padding: 12px 16px 0;
+}
+
+.header h1 {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.tabs button {
+  flex: 1;
+  padding: 10px 4px;
+  min-height: 44px;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--muted);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.tabs button.active {
+  color: var(--text);
+  border-color: var(--accent);
+  background: #1c2532;
+}
+
+/* --- layout ------------------------------------------------------------ */
+
+.main {
+  flex: 1;
+  padding: 16px;
+  min-width: 0;
+}
+
+.footer {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  background: linear-gradient(to top, var(--bg) 60%, transparent);
+}
+
+.primary {
+  width: 100%;
+  min-height: 54px;
+  font-size: 17px;
+  font-weight: 600;
+  font-family: inherit;
+  color: #06131f;
+  background: var(--good);
+  border: none;
+  border-radius: 14px;
+}
+
+.primary--stop {
+  color: var(--text);
+  background: #30363d;
+}
+
+.primary:disabled {
+  opacity: 0.4;
+}
+
+/* --- tuner ------------------------------------------------------------- */
+
+.tuner {
+  text-align: center;
+}
+
+.note {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px;
+  /* Fixed height so the layout never shifts as the note appears and vanishes. */
+  height: 104px;
+}
+
+.note__name {
+  font-size: 84px;
+  font-weight: 300;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.note__name--placeholder {
+  color: var(--line);
+}
+
+.note__octave {
+  font-size: 32px;
+  font-weight: 300;
+  color: var(--muted);
+}
+
+.cents {
+  height: 24px;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.cents--good {
+  color: var(--good);
+}
+
+.cents--idle {
+  color: var(--line);
+}
+
+.meter {
+  position: relative;
+  height: 46px;
+  margin: 14px 0 4px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.meter__tolerance {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: rgba(87, 217, 150, 0.12);
+}
+
+.meter__centre {
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--muted);
+}
+
+.meter__needle {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  width: 4px;
+  margin-left: -2px;
+  background: var(--accent);
+  border-radius: 2px;
+  /* Short transition only: enough to look continuous between the 15 Hz text
+     updates, not enough to lag behind the voice. */
+  transition: left 60ms linear;
+}
+
+.meter__needle--good {
+  background: var(--good);
+}
+
+.meter__label {
+  position: absolute;
+  bottom: 4px;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--line);
+}
+
+.meter__label--left {
+  left: 8px;
+}
+
+.meter__label--right {
+  right: 8px;
+}
+
+.trace {
+  display: block;
+  width: 100%;
+  height: 240px;
+  margin-top: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.hints {
+  margin-top: 16px;
+  text-align: left;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.hints p {
+  margin: 0 0 10px;
+}
+
+.hints strong {
+  color: var(--text);
+}
+
+/* --- shared ------------------------------------------------------------ */
+
+.warning {
+  margin: 12px 16px 0;
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  background: rgba(240, 115, 106, 0.12);
+  border: 1px solid rgba(240, 115, 106, 0.4);
+  border-radius: 10px;
+}
+
+section {
+  margin-bottom: 22px;
+}
+
+section h2 {
+  margin: 0 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.small {
+  font-size: 11px;
+}
+
+.good {
+  color: var(--good);
+}
+
+.bad {
+  color: var(--bad);
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.9em;
+}
+
+.link {
+  padding: 4px 0;
+  font-size: 12px;
+  font-family: inherit;
+  color: var(--accent);
+  background: none;
+  border: none;
+}
+
+/* --- debug ------------------------------------------------------------- */
+
+.kv {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+}
+
+.kv__key {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.kv__value {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.slider {
+  display: block;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+
+.slider span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--muted);
+}
+
+.slider input[type='range'] {
+  width: 100%;
+  /* Keep vertical page scrolling available while dragging horizontally. */
+  touch-action: pan-y;
+}
+
+.slider small {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  font-size: 14px;
+}
+
+.toggle input {
+  width: 22px;
+  height: 22px;
+}
+
+.log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+
+.log__entry {
+  display: flex;
+  gap: 8px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+
+.log__entry time {
+  color: var(--line);
+  flex-shrink: 0;
+}
+
+.log__entry--warn span {
+  color: #e3b341;
+}
+
+.log__entry--error span {
+  color: var(--bad);
+}
+
+/* --- self-test --------------------------------------------------------- */
+
+.summary {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  margin-bottom: 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 13px;
+}
+
+.summary strong {
+  font-size: 20px;
+}
+
+.summary span {
+  color: var(--muted);
+}
+
+.summary--good strong {
+  color: var(--good);
+}
+
+.summary--bad strong {
+  color: var(--bad);
+}
+
+.cases {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.case {
+  border-bottom: 1px solid var(--line);
+}
+
+.case__head {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 2px 8px;
+  width: 100%;
+  padding: 10px 0;
+  text-align: left;
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--text);
+  background: none;
+  border: none;
+}
+
+.case__mark {
+  grid-row: span 2;
+  font-size: 15px;
+}
+
+.case--pass .case__mark {
+  color: var(--good);
+}
+
+.case--fail .case__mark {
+  color: var(--bad);
+}
+
+.case__detail {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.case__why {
+  padding: 0 0 12px 28px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.case__why p {
+  margin: 0 0 6px;
+}
